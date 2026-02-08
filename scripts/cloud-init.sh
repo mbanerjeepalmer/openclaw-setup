@@ -24,12 +24,15 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
   fail2ban \
   ufw \
   unattended-upgrades \
-  apt-listchanges
+  apt-listchanges \
+  build-essential \
+  procps \
+  file
 
 # Create non-root user
 if ! id "$USERNAME" &>/dev/null; then
   useradd -m -s /bin/bash -G sudo "$USERNAME"
-  echo "$USERNAME ALL=(ALL:ALL) ALL" > /etc/sudoers.d/$USERNAME
+  echo "$USERNAME ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/$USERNAME
   chmod 0440 /etc/sudoers.d/$USERNAME
 
   # Set sudo password (provided via Terraform variable)
@@ -150,16 +153,35 @@ EOF
 
 sysctl -p /etc/sysctl.d/99-security.conf
 
-# Node.js, npm, and OpenClaw CLI (runs as non-root user)
+# Tailscale (optional) — install early so SSH access is available even if later steps fail
+if [ -n "$TAILSCALE_AUTH_KEY" ]; then
+  curl -fsSL https://tailscale.com/install.sh | sh
+  tailscale up --authkey="$TAILSCALE_AUTH_KEY" --ssh
+  echo "Tailscale installed and connected"
+fi
+
+# Homebrew, Node.js, npm, and OpenClaw CLI (runs as non-root user)
 su - $USERNAME -c 'bash -s' << 'NODEEOF'
 set -euo pipefail
+
+# Install Homebrew (Linuxbrew) — required for some OpenClaw skills
+NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+echo 'eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"' >> ~/.profile
 
 # Install nvm
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
 
-# Source nvm (once, for the rest of this script)
+# Source nvm for the rest of this script
 export NVM_DIR="$HOME/.nvm"
 . "$NVM_DIR/nvm.sh"
+
+# Make nvm available in login shells (installer only appends to .bashrc,
+# which exits early for non-interactive shells on Ubuntu)
+cat >> ~/.profile << 'NVMEOF'
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+NVMEOF
 
 # Install Node.js 22
 nvm install 22
@@ -167,7 +189,7 @@ nvm install 22
 # Fix npm global prefix to avoid EACCES errors
 mkdir -p ~/.npm-global
 npm config set prefix "~/.npm-global"
-echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.bashrc
+echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.profile
 
 # Install OpenClaw CLI
 export PATH="$HOME/.npm-global/bin:$PATH"
@@ -176,12 +198,5 @@ npm install -g openclaw@latest
 # Create state directory
 mkdir -p ~/.openclaw && chmod 700 ~/.openclaw
 NODEEOF
-
-# Tailscale (optional)
-if [ -n "$TAILSCALE_AUTH_KEY" ]; then
-  curl -fsSL https://tailscale.com/install.sh | sh
-  tailscale up --authkey="$TAILSCALE_AUTH_KEY" --ssh
-  echo "Tailscale installed and connected"
-fi
 
 echo "=== Cloud-init completed at $(date) ==="
