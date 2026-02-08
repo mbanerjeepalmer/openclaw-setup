@@ -154,7 +154,7 @@ EOF
 sysctl -p /etc/sysctl.d/99-security.conf
 
 # Node.js, npm, and OpenClaw CLI (runs as non-root user)
-su - $USERNAME -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash'
+su - $USERNAME -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash'
 su - $USERNAME -c 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm install 22'
 su - $USERNAME -c 'mkdir -p ~/.npm-global && npm config set prefix "~/.npm-global" && echo "export PATH=~/.npm-global/bin:\$PATH" >> ~/.bashrc'
 su - $USERNAME -c 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && export PATH="$HOME/.npm-global/bin:$PATH" && npm install -g openclaw@latest'
