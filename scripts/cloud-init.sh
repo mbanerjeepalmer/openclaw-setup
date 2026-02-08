@@ -28,8 +28,15 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y \
 # Create non-root user
 if ! id "$USERNAME" &>/dev/null; then
   useradd -m -s /bin/bash -G sudo "$USERNAME"
-  echo "$USERNAME ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/$USERNAME
+  echo "$USERNAME ALL=(ALL:ALL) ALL" > /etc/sudoers.d/$USERNAME
   chmod 0440 /etc/sudoers.d/$USERNAME
+
+  # Set a random initial password (sudo requires it); force change on first login
+  INIT_PASS=$(openssl rand -base64 18)
+  echo "$USERNAME:$INIT_PASS" | chpasswd
+  chage -d 0 "$USERNAME"
+  echo "Initial password for $USERNAME: $INIT_PASS" >> /root/initial-credentials.txt
+  chmod 600 /root/initial-credentials.txt
 fi
 
 # SSH key for user
@@ -102,7 +109,7 @@ ufw --force enable
 # Unattended upgrades – security patches only
 cat > /etc/apt/apt.conf.d/50unattended-upgrades << 'EOF'
 Unattended-Upgrade::Allowed-Origins {
-    "${distro_id}:${distro_codename}-security";
+    "$${distro_id}:$${distro_codename}-security";
 };
 Unattended-Upgrade::AutoFixInterruptedDpkg "true";
 Unattended-Upgrade::MinimalSteps "true";
@@ -145,6 +152,13 @@ net.ipv4.icmp_echo_ignore_broadcasts = 1
 EOF
 
 sysctl -p /etc/sysctl.d/99-security.conf
+
+# Node.js, npm, and OpenClaw CLI (runs as non-root user)
+su - $USERNAME -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash'
+su - $USERNAME -c 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm install 22'
+su - $USERNAME -c 'mkdir -p ~/.npm-global && npm config set prefix "~/.npm-global" && echo "export PATH=~/.npm-global/bin:\$PATH" >> ~/.bashrc'
+su - $USERNAME -c 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && export PATH="$HOME/.npm-global/bin:$PATH" && npm install -g openclaw@latest'
+su - $USERNAME -c 'mkdir -p ~/.openclaw && chmod 700 ~/.openclaw'
 
 # Tailscale (optional)
 if [ -n "$TAILSCALE_AUTH_KEY" ]; then

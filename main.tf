@@ -42,14 +42,6 @@ resource "hcloud_firewall" "vps" {
     description = "SSH access"
   }
 
-  # ICMP for diagnostics
-  rule {
-    direction   = "in"
-    protocol    = "icmp"
-    source_ips  = ["0.0.0.0/0", "::/0"]
-    description = "ICMP (ping)"
-  }
-
   # Egress – allow all (Hetzner default, but explicit is better)
   rule {
     direction       = "out"
