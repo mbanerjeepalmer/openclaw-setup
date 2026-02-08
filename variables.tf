@@ -45,6 +45,12 @@ variable "username" {
   default     = "openclaw"
 }
 
+variable "user_password" {
+  description = "Sudo password for the non-root user"
+  type        = string
+  sensitive   = true
+}
+
 variable "tailscale_auth_key" {
   description = "Tailscale auth key (optional)"
   type        = string

@@ -4,6 +4,7 @@ server_type    = "cx23"
 image          = "ubuntu-24.04"
 location       = "hel1"
 ssh_public_key = "ssh-ed25519 AAAA... you@machine"
+user_password  = "your-sudo-password"
 
 # SSH access — pick one or both:
 #

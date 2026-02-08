@@ -4,6 +4,7 @@ set -euo pipefail
 # Variables from Terraform
 TAILSCALE_AUTH_KEY="${tailscale_auth_key}"
 USERNAME="${username}"
+USER_PASSWORD="${user_password}"
 SSH_PUBLIC_KEY="${ssh_public_key}"
 
 # Logging
@@ -31,12 +32,8 @@ if ! id "$USERNAME" &>/dev/null; then
   echo "$USERNAME ALL=(ALL:ALL) ALL" > /etc/sudoers.d/$USERNAME
   chmod 0440 /etc/sudoers.d/$USERNAME
 
-  # Set a random initial password (sudo requires it); force change on first login
-  INIT_PASS=$(openssl rand -base64 18)
-  echo "$USERNAME:$INIT_PASS" | chpasswd
-  chage -d 0 "$USERNAME"
-  echo "Initial password for $USERNAME: $INIT_PASS" >> /root/initial-credentials.txt
-  chmod 600 /root/initial-credentials.txt
+  # Set sudo password (provided via Terraform variable)
+  echo "$USERNAME:$USER_PASSWORD" | chpasswd
 fi
 
 # SSH key for user
@@ -154,11 +151,31 @@ EOF
 sysctl -p /etc/sysctl.d/99-security.conf
 
 # Node.js, npm, and OpenClaw CLI (runs as non-root user)
-su - $USERNAME -c 'curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash'
-su - $USERNAME -c 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && nvm install 22'
-su - $USERNAME -c 'mkdir -p ~/.npm-global && npm config set prefix "~/.npm-global" && echo "export PATH=~/.npm-global/bin:\$PATH" >> ~/.bashrc'
-su - $USERNAME -c 'export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && export PATH="$HOME/.npm-global/bin:$PATH" && npm install -g openclaw@latest'
-su - $USERNAME -c 'mkdir -p ~/.openclaw && chmod 700 ~/.openclaw'
+su - $USERNAME -c 'bash -s' << 'NODEEOF'
+set -euo pipefail
+
+# Install nvm
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+
+# Source nvm (once, for the rest of this script)
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+
+# Install Node.js 22
+nvm install 22
+
+# Fix npm global prefix to avoid EACCES errors
+mkdir -p ~/.npm-global
+npm config set prefix "~/.npm-global"
+echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.bashrc
+
+# Install OpenClaw CLI
+export PATH="$HOME/.npm-global/bin:$PATH"
+npm install -g openclaw@latest
+
+# Create state directory
+mkdir -p ~/.openclaw && chmod 700 ~/.openclaw
+NODEEOF
 
 # Tailscale (optional)
 if [ -n "$TAILSCALE_AUTH_KEY" ]; then

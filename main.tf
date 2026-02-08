@@ -9,6 +9,7 @@ locals {
   user_data = templatefile("${path.module}/scripts/cloud-init.sh", {
     tailscale_auth_key = var.tailscale_auth_key
     username           = var.username
+    user_password      = var.user_password
     ssh_public_key     = var.ssh_public_key
   })
 }
